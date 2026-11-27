@@ -6,6 +6,7 @@
 
 pub mod bus_manager;
 pub mod mock_device;
+pub mod openrgb;
 pub mod smbus;
 pub mod usb_hid;
 
@@ -58,6 +59,10 @@ impl ColorRgb {
             g: ((value >> 8) & 0xFF) as u8,
             b: (value & 0xFF) as u8,
         })
+    }
+
+    pub fn is_black(self) -> bool {
+        self.r == 0 && self.g == 0 && self.b == 0
     }
 
     pub fn to_hex(self) -> String {
@@ -159,6 +164,7 @@ pub enum Backend {
     Mock,
     Hid,
     Smbus,
+    OpenRgb,
 }
 
 impl Backend {
@@ -167,6 +173,7 @@ impl Backend {
             Self::Mock => "simulado",
             Self::Hid => "USB HID",
             Self::Smbus => "SMBus / I2C",
+            Self::OpenRgb => "OpenRGB",
         }
     }
 }

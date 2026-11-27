@@ -5,6 +5,13 @@
     "enabled": false,
     "method": "run"
   },
+  "openrgb": {
+    "enabled": true,
+    "auto_start": true,
+    "host": "127.0.0.1",
+    "port": 6742,
+    "exe_path": null
+  },
   "last_device": null,
   "devices": [
     {

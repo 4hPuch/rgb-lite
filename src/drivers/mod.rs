@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use parking_lot::Mutex;
 
-use crate::config::schema::{BackendKind, DeviceProfile};
+use crate::config::schema::{AppConfig, BackendKind};
 use crate::hal::bus_manager::{BusKey, BusManager};
 use crate::hal::mock_device;
 use crate::hal::smbus::PawnIoSmbus;
@@ -28,10 +28,9 @@ pub struct DeviceManager {
 }
 
 impl DeviceManager {
-    /// Crea los dispositivos a partir de los perfiles. En `--mock` se usan los
-    /// tres dispositivos virtuales fijos; en modo real solo se abren perfiles
-    /// HID/SMBus habilitados.
-    pub fn discover(profiles: &[DeviceProfile], mock: bool) -> (Self, Vec<String>) {
+    /// Crea los dispositivos a partir de los perfiles y, en modo real, de los
+    /// controladores que expone OpenRGB. En `--mock` solo hay hardware virtual.
+    pub fn discover(config: &AppConfig, mock: bool) -> (Self, Vec<String>) {
         let mut warnings = Vec::new();
         let mut entries = Vec::new();
 
@@ -47,7 +46,7 @@ impl DeviceManager {
                 });
             }
         } else {
-            for profile in profiles.iter().filter(|profile| profile.enabled) {
+            for profile in config.devices.iter().filter(|profile| profile.enabled) {
                 match &profile.backend {
                     BackendKind::Mock => {
                         tracing::info!(
@@ -120,14 +119,29 @@ impl DeviceManager {
                             profile.name, bus, address
                         )),
                     },
+                    BackendKind::OpenRgb => {
+                        tracing::debug!(
+                            device = %profile.id,
+                            "perfil OpenRGB: se redescubre en cada arranque"
+                        );
+                    }
                 }
+            }
+
+            let openrgb_devices = crate::hal::openrgb::discover(&config.openrgb, &mut warnings);
+            for (meta, device) in openrgb_devices {
+                entries.push(DeviceEntry {
+                    meta,
+                    bus: device.bus_key(),
+                    device: Arc::new(Mutex::new(Box::new(device))),
+                });
             }
         }
 
         if entries.is_empty() && !mock {
             warnings.push(
-                "No hay dispositivos activos. Añade perfiles HID/SMBus a config.json o \
-                 prueba con --mock."
+                "No hay dispositivos activos. Conecta OpenRGB, añade perfiles HID/SMBus \
+                 a config.json o prueba con --mock."
                     .to_owned(),
             );
         }
@@ -174,7 +188,7 @@ mod tests {
 
     #[test]
     fn mock_descubre_tres_dispositivos_y_escribe() {
-        let (manager, warnings) = DeviceManager::discover(&[], true);
+        let (manager, warnings) = DeviceManager::discover(&AppConfig::default(), true);
         let manager = manager.with_interval(5);
         assert_eq!(manager.entries().len(), 3);
         assert!(warnings.iter().any(|w| w.contains("simulación")));

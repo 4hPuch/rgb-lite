@@ -25,6 +25,14 @@ fn default_true() -> bool {
     true
 }
 
+fn default_openrgb_host() -> String {
+    "127.0.0.1".to_owned()
+}
+
+fn default_openrgb_port() -> u16 {
+    6742
+}
+
 /// Descripción del hardware de un perfil.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -41,6 +49,8 @@ pub enum BackendKind {
         bus: u8,
         address: u8,
     },
+    /// Descubierto en tiempo de ejecución mediante OpenRGB.
+    OpenRgb,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,6 +102,39 @@ pub struct DeviceProfile {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct OpenRgbPrefs {
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default = "default_true")]
+    pub auto_start: bool,
+    #[serde(default = "default_openrgb_host")]
+    pub host: String,
+    #[serde(default = "default_openrgb_port")]
+    pub port: u16,
+    /// Ruta a OpenRGB.exe; si está vacía se buscan las ubicaciones habituales.
+    #[serde(default)]
+    pub exe_path: Option<String>,
+}
+
+impl Default for OpenRgbPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            auto_start: true,
+            host: default_openrgb_host(),
+            port: default_openrgb_port(),
+            exe_path: None,
+        }
+    }
+}
+
+impl OpenRgbPrefs {
+    pub fn address(&self) -> String {
+        format!("{}:{}", self.host, self.port)
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AppConfig {
     #[serde(default = "default_version")]
     pub version: u32,
@@ -99,6 +142,8 @@ pub struct AppConfig {
     pub min_write_interval_ms: u64,
     #[serde(default)]
     pub startup: StartupPrefs,
+    #[serde(default)]
+    pub openrgb: OpenRgbPrefs,
     #[serde(default)]
     pub last_device: Option<String>,
     #[serde(default)]
@@ -111,6 +156,7 @@ impl Default for AppConfig {
             version: CONFIG_VERSION,
             min_write_interval_ms: default_interval(),
             startup: StartupPrefs::default(),
+            openrgb: OpenRgbPrefs::default(),
             last_device: None,
             devices: Vec::new(),
         }

@@ -1,23 +1,27 @@
 ﻿# rgb-lite
 
-Controlador RGB portátil para Windows, escrito en Rust: GUI nativa, bandeja del sistema y modo sin ventana para el inicio automático. Pensado como alternativa mínima a OpenRGB, con configuración **junto al `.exe`**.
+Controlador RGB portátil para Windows en Rust: GUI nativa, bandeja del sistema y modo sin ventana para el inicio automático. Usa **OpenRGB** (si está instalado) para hablar con hardware real y mantiene backends HID/SMBus propios como plantillas. La configuración vive **junto al `.exe`**.
 
 ## Qué hace
 
-- Mezcla colores por zonas, brillo y modos estático, apagado, respiración y arcoíris.
+- Detecta hardware real a través del servidor SDK de OpenRGB y lo muestra con sus zonas: placa, teclado, GPU, RAM, etc.
+- Si OpenRGB no está ejecutándose, puede arrancarlo solo en modo servidor minimizado.
+- Mezcla colores por zona, brillo y modos estático, apagado, respiración y arcoíris.
 - Controla dispositivos USB HID mediante `hidapi` y deja un backend SMBus/I2C modular preparado para PawnIO.
 - Trae tres dispositivos simulados para probar todo sin hardware: 2 módulos DDR5 y un hub ARGB de 6 canales.
 - Guarda perfiles, colores, brillo y preferencias en `config.json`, al lado del ejecutable. Nada de AppData ni registro para los datos de iluminación.
-- Abre la GUI, se queda en la bandeja o aplica el estado y sale en milisegundos con `--apply --apply-exit`.
-- Limita las escrituras por bus (30 ms por defecto) para que arrastrar un slider no inunde el HID o el I2C.
-- Si falta PawnIO, HIDAPI falla o no hay dispositivos, avisa en la UI y en el log sin cerrar la aplicación.
+- Abre la GUI, se queda en la bandeja o aplica el estado y sale con `--apply --apply-exit`.
+- Limita las escrituras por bus (30 ms por defecto) para que arrastrar un slider no inunde el HID, el I2C o el servidor OpenRGB.
+- Si falta OpenRGB, PawnIO o HIDAPI, avisa en la UI y en el log sin cerrar la aplicación.
+
+Probado en: **MSI MAG B650 Tomahawk WiFi**, **ASUS ROG STRIX RTX 4070 Ti** y **SteelSeries Apex Pro TKL Gen 3**. Las **G.Skill Trident Z5 RGB** aparecen cuando OpenRGB puede cargar PawnIO, es decir, ejecutando elevado.
 
 ## Requisitos
 
 - Windows 10/11 x64.
 - Rust estable 1.92 o superior con el toolchain MSVC (`rustup default stable-x86_64-pc-windows-msvc`).
-- Visual Studio Build Tools con el componente **Desarrollo para el escritorio con C++** y Windows SDK. Hacen falta para `hidapi` y para enlazar cualquier binario.
-- No hace falta Node, Python ni un runtime adicional: el binario es autocontenido.
+- Visual Studio Build Tools con **Desarrollo para el escritorio con C++** y Windows SDK. Hacen falta para `hidapi` y para enlazar.
+- **Opcional pero recomendado:** OpenRGB instalado (`C:\Program Files\OpenRGB`). Sin él puedes usar `--mock` o definir perfiles HID/SMBus a mano.
 
 ## Compilar
 
@@ -32,7 +36,7 @@ Copia ese `.exe` a la carpeta que quieras. En el primer arranque se crea `config
 ## Uso
 
 ```text
-rgb-lite.exe                              # GUI normal
+rgb-lite.exe                              # GUI y detección real
 rgb-lite.exe --mock                       # GUI con hardware simulado
 rgb-lite.exe --apply --apply-exit         # aplica config.json y sale
 rgb-lite.exe --apply --tray               # aplica y queda en la bandeja
@@ -55,12 +59,50 @@ La GUI se cierra a la bandeja con la X. Para salir de verdad: menú de la bandej
 
 En modo `--mock` se guardan los perfiles simulados en `config.json`; es intencionado para probar persistencia. Puedes borrarlos editando el archivo.
 
+## Hardware real con OpenRGB
+
+`rgb-lite` implementa el protocolo SDK de OpenRGB (TCP 6742, versión 5) y reutiliza su detección. Así aparecen de inmediato los dispositivos que OpenRGB ya soporta sin reimplementar cada fabricante.
+
+- Al abrir la GUI, si el servidor no está activo, se lanza `OpenRGB.exe --server --startminimized --noautoconnect`.
+- Se espera a que el número de dispositivos se estabilice y se enumeran zonas y LEDs.
+- Cada cambio de color envía `SetCustomMode` y `UpdateLEDs` al controlador correspondiente.
+- Los dispositivos nuevos se añaden a `config.json` al pulsar **Guardar y aplicar**.
+- Si una zona está apagada, se le asigna una paleta suave de reserva para que puedas ver el cambio.
+
+Puedes desactivar esta integración en `config.json`:
+
+```json
+"openrgb": {
+  "enabled": false,
+  "auto_start": false,
+  "host": "127.0.0.1",
+  "port": 6742,
+  "exe_path": null
+}
+```
+
+Notas:
+
+- **RAM y GPU por SMBus:** necesitan que OpenRGB pueda cargar PawnIO. La forma estable es ejecutar `rgb-lite` como administrador o crear la **tarea programada elevada**; esa tarea arranca también OpenRGB con privilegios y sin UAC.
+- Si ya hay un OpenRGB abierto **sin elevación**, rgb-lite se conecta a ese servidor y no verá la RAM. Ciérralo desde su bandeja y vuelve a abrir rgb-lite como administrador (OpenRGB se iniciará de nuevo con permisos).
+- OpenRGB se queda ejecutándose en segundo plano después de que rgb-lite salga. Es su servidor; ciérralo desde su bandeja si no lo quieres.
+- No uses a la vez MSI Center, SteelSeries GG u otro software que también controle las luces del mismo dispositivo. Pueden pelearse por el control.
+- Si OpenRGB está abierto pero sin servidor SDK, rgb-lite no puede usarlo. Activa el servidor en OpenRGB o ciérralo y deja que rgb-lite lo arranque.
+
+### Si no quieres usar OpenRGB
+
+Los backends nativos siguen disponibles:
+
+- **USB HID** (`hal/usb_hid.rs`): enumeración y escritura con un paquete de plantilla `[report_id, cmd, zona, r, g, b, ...]`. Ajusta `REPORT_LEN` y `CMD_SET_ZONE` al descriptor de tu controladora.
+- **SMBus/I2C** (`hal/smbus.rs` y `drivers/ram_i2c.rs`): trait `SmbusTransport`, detección de PawnIO y driver RAM de plantilla. El adaptador PawnIO devuelve un error accionable hasta que conectes el módulo SMBus concreto; **no se usa WinRing0**.
+- Sin perfiles HID/SMBus ni OpenRGB, la app no inventa hardware: muestra el estado vacío y sugiere `--mock`.
+
 ## Arranque automático
 
 La ventana **Inicio automático** ofrece dos métodos:
 
-1. **Clave Run** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`): no pide administrador. Suficiente para HID y mock.
-2. **Tarea programada** con `schtasks /Create /SC ONLOGON /RL HIGHEST`: se crea una vez como administrador y luego arranca elevada sin UAC en cada inicio de sesión. Es lo que necesita SMBus.
+1. **Clave Run** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`): no pide administrador. Suficiente para HID, OpenRGB ya elevado y mock.
+2. **Tarea programada** con `schtasks /Create /SC ONLOGON /RL HIGHEST`: se crea una vez como administrador y luego arranca elevada sin UAC en cada inicio de sesión. Es la opción recomendada si quieres RAM/GPU vía SMBus, porque el OpenRGB que arranca hereda la elevación.
 
 Al activar un método se retira el otro para no lanzar dos instancias. El comando registrado es:
 
@@ -68,7 +110,7 @@ Al activar un método se retira el otro para no lanzar dos instancias. El comand
 "C:\ruta\rgb-lite.exe" --apply --tray
 ```
 
-La tarea usa la API de línea de comandos de Task Scheduler (`schtasks.exe`) en vez de COM: crea el mismo objeto de Windows con mucho menos código y sin depender de interfaces COM que cambian entre versiones. El resultado y los errores se muestran en la UI y en `rgb-lite.log`.
+La tarea usa `schtasks.exe` en vez de COM: crea el mismo objeto de Windows con mucho menos código y sin depender de interfaces COM que cambian entre versiones. El resultado y los errores se muestran en la UI y en `rgb-lite.log`.
 
 ## Configuración
 
@@ -79,6 +121,13 @@ Todo vive en `config.json`:
   "version": 1,
   "min_write_interval_ms": 30,
   "startup": { "enabled": false, "method": "run" },
+  "openrgb": {
+    "enabled": true,
+    "auto_start": true,
+    "host": "127.0.0.1",
+    "port": 6742,
+    "exe_path": null
+  },
   "last_device": null,
   "devices": [
     {
@@ -97,42 +146,13 @@ Todo vive en `config.json`:
 - `color`: `#RRGGBB`.
 - `brightness`: 0 a 100.
 - `mode`: `static`, `off`, `breathing` o `rainbow`.
-- `min_write_interval_ms`: 5 a 500. Súbelo si un hub pierde paquetes.
-- `backend`: `mock`, `hid` (`vid`, `pid`, `report_id`) o `smbus` (`bus`, `address`).
+- `min_write_interval_ms`: 5 a 500. Súbelo si un bus pierde paquetes.
+- `backend`: `mock`, `hid` (`vid`, `pid`, `report_id`), `smbus` (`bus`, `address`) u `openrgb` (se redescubre en cada arranque).
+- `openrgb.exe_path`: ruta explícita si OpenRGB no está en las ubicaciones habituales.
 
-Hay un archivo de ejemplo con un hub HID y una RAM SMBus en `config.example.json`. No se carga automáticamente: renómbralo a `config.json` o copia los perfiles.
+Hay un archivo de ejemplo con un hub HID, una RAM SMBus y la sección OpenRGB en `config.example.json`. No se carga automáticamente: renómbralo a `config.json` o copia los perfiles.
 
 El guardado es atómico (`config.json.tmp` + reemplazo). Si el JSON está roto, se conserva una copia en `config.json.broken` y la app arranca con valores por defecto en lugar de perder el archivo.
-
-## Hardware
-
-### USB HID
-
-`src/hal/usb_hid.rs` implementa la enumeración y escritura HID. El paquete es una plantilla:
-
-```text
-[report_id, 0x01, zona, r, g, b, 0, ...]   (65 bytes)
-```
-
-Ajusta `REPORT_LEN`, `CMD_SET_ZONE` y el orden de campos al descriptor de tu controladora. El driver `src/drivers/hid_fan_hub.rs` documenta el punto de entrada. Sin un protocolo conocido no se hace *probing* a ciegas: solo se abren los VID/PID que estén en `config.json`.
-
-### SMBus / I2C y PawnIO
-
-Windows no permite SMBus desde user mode sin un driver firmado. **WinRing0 está bloqueado por Defender y no se usa.** El proyecto deja:
-
-- El trait `SmbusTransport` (`hal/smbus.rs`).
-- La detección real de `PawnIO.dll` / `PawnIO.sys` junto al `.exe` o en `System32`.
-- Un adaptador scaffold que devuelve un error accionable mientras no exista el módulo SMBus concreto.
-- La plantilla de driver RAM (`drivers/ram_i2c.rs`) que compone `[zona, r, g, b]` y puede probarse con un transporte simulado.
-
-Pasos para completarlo:
-
-1. Instala el driver PawnIO y coloca su DLL y el módulo SMBus adecuado.
-2. Conecta las llamadas del módulo (`pawnio_open`, `pawnio_load`, `pawnio_execute`, `pawnio_close`) en `PawnIoSmbus`.
-3. Ajusta dirección, registro y checksum al protocolo de tu módulo (ENE, Corsair, etc.). No escribas en 0x50–0x57: es SPD.
-4. Ejecuta una vez como administrador o crea la tarea elevada.
-
-Direcciones y protocolos son específicos de cada fabricante. No hay una dirección "estándar" segura para probar.
 
 ## Arquitectura
 
@@ -149,6 +169,7 @@ src/
 │   ├── bus_manager.rs   # mutex por bus + rate limit
 │   ├── usb_hid.rs       # hidapi
 │   ├── smbus.rs         # trait SMBus + PawnIO scaffold
+│   ├── openrgb.rs       # cliente SDK, parser y dispositivo OpenRGB
 │   └── mock_device.rs   # DDR5 x2 + hub ARGB
 ├── drivers/
 │   ├── mod.rs           # descubrimiento y escritura
@@ -169,6 +190,7 @@ Concurrencia y seguridad:
 - Todas las escrituras pasan por el hilo del animador, así la UI nunca se queda esperando a un HID lento.
 - Estático y apagado no generan tráfico periódico: el hilo se despierta solo con cambios. Respiración y arcoíris usan ~25 fps con el límite del bus.
 - Los errores de escritura se registran una vez por dispositivo/zona y se reintentan sin inundar el log.
+- La conexión OpenRGB se reintenta una vez por escritura si se cae el socket.
 
 ## Pruebas
 
@@ -176,20 +198,24 @@ Concurrencia y seguridad:
 cargo test
 ```
 
-15 pruebas cubren serialización, colores, throttle por bus, dispositivos mock, protocolos de plantilla y efectos. Para una prueba manual segura:
+17 pruebas cubren serialización, colores, throttle por bus, dispositivos mock, protocolos de plantilla, efectos y lectura de strings del SDK. Para una prueba manual segura:
 
 ```powershell
 cargo run -- --mock
 ```
 
+Para la prueba real, cierra OpenRGB y ejecuta `cargo run --`; rgb-lite lo arrancará y mostrará tus dispositivos.
+
 ## Logs
 
-`rgb-lite.log` se escribe junto al ejecutable. En release no hay consola (`windows_subsystem = "windows"`), así que el log es la fuente de diagnóstico. `RUST_LOG=debug` aumenta el detalle; `RGB_LITE_CONFIG` y `RGB_LITE_LOG` permiten usar otras rutas.
+`rgb-lite.log` se escribe junto al ejecutable. En release no hay consola (`windows_subsystem = "windows"`), así que el log es la fuente de diagnóstico. `RUST_LOG=debug` aumenta el detalle; `RGB_LITE_CONFIG` y `RGB_LITE_LOG` permiten usar otras rutas. El log incluye la versión de protocolo OpenRGB negociada y los dispositivos detectados.
 
 ## Límites conocidos
 
-- El protocolo HID es una plantilla, no una base de datos de dispositivos. Añadir un equipo real requiere ajustar bytes.
-- El transporte PawnIO está detectado pero no ejecuta módulos: es un scaffold seguro, no un driver terminado.
+- OpenRGB es la vía práctica para hardware real; sin él, los drivers nativos son plantillas que hay que adaptar.
+- El transporte PawnIO nativo está detectado pero no ejecuta módulos: es un scaffold seguro. Para SMBus se usa el que ya trae OpenRGB.
+- RAM y GPU pueden requerir ejecutar como administrador o la tarea elevada. Sin elevación, OpenRGB puede mostrar solo los dispositivos HID.
 - Los efectos animados necesitan que el proceso siga vivo (`--tray` o GUI). `--apply --apply-exit` aplica un único fotograma.
+- OpenRGB se queda en segundo plano tras aplicar; ocupa su propia memoria fuera del proceso de rgb-lite.
 - No hay instancia única: evita lanzar la GUI y el modo bandeja a la vez.
 - La configuración se guarda junto al `.exe`; si instalas en `Program Files`, ese directorio no será escribible y verás el error en la UI/log.

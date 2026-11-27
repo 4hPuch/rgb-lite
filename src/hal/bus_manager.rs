@@ -19,6 +19,8 @@ pub enum BusKey {
     Hid(String),
     /// Número de adaptador SMBus.
     Smbus(u8),
+    /// Controlador servido por OpenRGB, por índice.
+    OpenRgb(u32),
 }
 
 impl BusKey {

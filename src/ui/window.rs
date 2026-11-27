@@ -274,11 +274,13 @@ impl RgbApp {
                     .show(ui, |ui| {
                         for (id, name, backend) in &devices {
                             let selected = self.selected.as_deref() == Some(id.as_str());
-                            let text = format!("{name}\n{backend}");
+                            let short = shorten(name, 24);
+                            let text = format!("{short}\n{backend}");
                             let button = egui::Button::new(RichText::new(text).size(14.0))
                                 .selected(selected)
                                 .min_size(Vec2::new(ui.available_width(), 46.0));
-                            if ui.add(button).clicked() {
+                            let response = ui.add(button).on_hover_text(name);
+                            if response.clicked() {
                                 self.selected = Some(id.clone());
                                 self.zone = 0;
                                 self.core.set_last_device(id);
@@ -337,7 +339,8 @@ impl RgbApp {
         );
         ui.add_space(6.0);
         ui.label(
-            "Añade perfiles HID o SMBus a config.json, o arranca con --mock para probar \
+            "Conecta OpenRGB (se detecta y arranca automáticamente si está instalado), \
+             añade perfiles HID o SMBus a config.json, o arranca con --mock para probar \
              la interfaz, la persistencia y los efectos sin tocar hardware.",
         );
         ui.add_space(12.0);
@@ -704,4 +707,14 @@ impl eframe::App for RgbApp {
 
 fn color32(color: ColorRgb) -> Color32 {
     Color32::from_rgb(color.r, color.g, color.b)
+}
+
+fn shorten(text: &str, max_chars: usize) -> String {
+    let mut chars = text.chars();
+    let short: String = chars.by_ref().take(max_chars).collect();
+    if chars.next().is_some() {
+        format!("{short}…")
+    } else {
+        short
+    }
 }

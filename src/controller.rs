@@ -51,7 +51,7 @@ impl Core {
         };
         config.normalize();
 
-        let (manager, discovery_warnings) = DeviceManager::discover(&config.devices, mock);
+        let (manager, discovery_warnings) = DeviceManager::discover(&config, mock);
         let devices = Arc::new(manager.with_interval(config.min_write_interval_ms));
         warnings.extend(discovery_warnings);
 
@@ -289,6 +289,7 @@ fn sync_profiles(config: &mut AppConfig, entries: &[DeviceEntry]) {
         if config.device(&entry.meta.id).is_none() {
             let backend = match entry.meta.backend {
                 Backend::Mock => BackendKind::Mock,
+                Backend::OpenRgb => BackendKind::OpenRgb,
                 // En modo real el perfil siempre existe; si no, no se inventa
                 // hardware que no sabemos abrir.
                 _ => BackendKind::Mock,
