@@ -1,8 +1,12 @@
-﻿node_modules/
-dist/
-build/
-.env
+﻿# Rust
+/target/
+**/*.rs.bk
+
+# Datos locales del ejecutable (portabilidad)
+config.json
+config.json.tmp
+config.json.broken
 *.log
-__pycache__/
-*.pyc
-.venv/
+
+# Entorno
+.env

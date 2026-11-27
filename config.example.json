@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "min_write_interval_ms": 30,
+  "startup": {
+    "enabled": false,
+    "method": "run"
+  },
+  "last_device": null,
+  "devices": [
+    {
+      "id": "hub-ejemplo",
+      "name": "Hub ARGB USB (ejemplo)",
+      "enabled": true,
+      "backend": {
+        "kind": "hid",
+        "vid": 4660,
+        "pid": 22136,
+        "report_id": 0
+      },
+      "zones": [
+        { "name": "Canal 1", "color": "#FF3B30", "brightness": 80, "mode": "static" },
+        { "name": "Canal 2", "color": "#FF9500", "brightness": 80, "mode": "static" },
+        { "name": "Canal 3", "color": "#FFD60A", "brightness": 80, "mode": "static" },
+        { "name": "Canal 4", "color": "#30D158", "brightness": 80, "mode": "static" },
+        { "name": "Canal 5", "color": "#0A84FF", "brightness": 80, "mode": "static" },
+        { "name": "Canal 6", "color": "#BF5AF2", "brightness": 80, "mode": "static" }
+      ]
+    },
+    {
+      "id": "ram-ejemplo",
+      "name": "DDR5 SMBus (ejemplo)",
+      "enabled": true,
+      "backend": {
+        "kind": "smbus",
+        "bus": 0,
+        "address": 112
+      },
+      "zones": [
+        { "name": "Difusor", "color": "#00E5FF", "brightness": 100, "mode": "breathing" }
+      ]
+    }
+  ]
+}
