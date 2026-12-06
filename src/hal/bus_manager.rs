@@ -19,13 +19,24 @@ pub enum BusKey {
     Hid(String),
     /// Número de adaptador SMBus.
     Smbus(u8),
-    /// Controlador servido por OpenRGB, por índice.
-    OpenRgb(u32),
+    /// Puerto I2C de una GPU NVIDIA, por índice.
+    NvApi(u32),
 }
 
 impl BusKey {
     pub fn hid(vid: u16, pid: u16, path: &str) -> Self {
         Self::Hid(format!("{vid:04X}:{pid:04X}:{path}"))
+    }
+}
+
+impl std::fmt::Display for BusKey {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Mock => write!(formatter, "mock"),
+            Self::Hid(path) => write!(formatter, "hid:{path}"),
+            Self::Smbus(bus) => write!(formatter, "smbus:{bus}"),
+            Self::NvApi(index) => write!(formatter, "nvapi:{index}"),
+        }
     }
 }
 
@@ -80,6 +91,33 @@ impl BusManager {
         *last_write = Some(Instant::now());
         result
     }
+    /// Intenta escribir sin bloquear: devuelve `None` si el bus todavía no
+    /// admite otra escritura. El animador lo usa a 60 Hz para no frenar el
+    /// reloj de efectos por culpa de un bus lento.
+    pub fn try_with_bus<T>(&self, key: &BusKey, write: impl FnOnce() -> T) -> Option<T> {
+        let slot = {
+            let mut slots = self.slots.lock();
+            slots
+                .entry(key.clone())
+                .or_insert_with(|| {
+                    Arc::new(BusSlot {
+                        last_write: Mutex::new(None),
+                    })
+                })
+                .clone()
+        };
+
+        let mut last_write = slot.last_write.lock();
+        if let Some(previous) = *last_write {
+            if previous.elapsed() < self.min_interval {
+                return None;
+            }
+        }
+
+        let result = write();
+        *last_write = Some(Instant::now());
+        Some(result)
+    }
 }
 
 #[cfg(test)]
@@ -103,5 +141,13 @@ mod tests {
         buses.with_bus(&BusKey::Smbus(0), || ());
         buses.with_bus(&BusKey::Smbus(1), || ());
         assert!(start.elapsed() < Duration::from_millis(100));
+    }
+
+    #[test]
+    fn try_with_bus_no_bloquea_si_el_bus_esta_ocupado() {
+        let buses = BusManager::new(500);
+        let key = BusKey::Mock;
+        assert!(buses.try_with_bus(&key, || 1).is_some());
+        assert!(buses.try_with_bus(&key, || 2).is_none());
     }
 }

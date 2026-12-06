@@ -1,20 +1,30 @@
 //! Dispositivos virtuales para probar UI, persistencia y efectos sin tocar
 //! hardware real.
+//!
+//! Son los siete componentes de la vista del PC: dos módulos de RAM, el bloque
+//! del AIO, la GPU y tres ventiladores. Cada uno tiene una zona con varios LEDs
+//! para que los efectos espaciales se vean en el lienzo.
 
-use crate::hal::{ColorRgb, DeviceMeta, HalError, RgbDevice, ZoneMeta};
+use crate::hal::{
+    sequential_leds, ColorRgb, DeviceMeta, DeviceType, HalError, RgbDevice, ZoneInfo,
+};
 
-pub const RAM_0_ID: &str = "mock-ram-0";
-pub const RAM_1_ID: &str = "mock-ram-1";
-pub const HUB_ID: &str = "mock-hub-0";
+pub const RAM_A_ID: &str = "mock-ram-a";
+pub const RAM_B_ID: &str = "mock-ram-b";
+pub const AIO_ID: &str = "mock-aio";
+pub const GPU_ID: &str = "mock-gpu";
+pub const FRONT_FAN_1_ID: &str = "mock-fan-front-1";
+pub const FRONT_FAN_2_ID: &str = "mock-fan-front-2";
+pub const REAR_FAN_ID: &str = "mock-fan-rear";
 
 pub struct MockDevice {
     applied: Vec<ColorRgb>,
 }
 
 impl MockDevice {
-    pub fn new(zone_count: usize) -> Self {
+    pub fn new(led_count: usize) -> Self {
         Self {
-            applied: vec![ColorRgb::BLACK; zone_count],
+            applied: vec![ColorRgb::BLACK; led_count],
         }
     }
 
@@ -35,57 +45,100 @@ impl RgbDevice for MockDevice {
         tracing::trace!(zone, color = %color.to_hex(), "mock: escritura simulada");
         Ok(())
     }
+
+    fn set_leds(&mut self, leds: &[(usize, ColorRgb)]) -> Result<(), HalError> {
+        for (led, color) in leds {
+            let slot = self
+                .applied
+                .get_mut(*led)
+                .ok_or(HalError::InvalidZone(*led))?;
+            *slot = *color;
+        }
+        Ok(())
+    }
+
+    fn set_all(&mut self, colors: &[ColorRgb]) -> Result<(), HalError> {
+        for (slot, color) in self.applied.iter_mut().zip(colors.iter()) {
+            *slot = *color;
+        }
+        Ok(())
+    }
 }
 
-/// Dos módulos DDR5 y un hub ARGB de seis canales.
+fn component(
+    id: &str,
+    name: &str,
+    device_type: DeviceType,
+    zone_name: &str,
+    color: &str,
+    led_count: usize,
+) -> (DeviceMeta, MockDevice) {
+    let color = ColorRgb::from_hex(color).expect("hex válido");
+    let meta = DeviceMeta::new(
+        id,
+        name,
+        "rgb-lite",
+        device_type,
+        crate::hal::Backend::Mock,
+        "mock",
+        vec![ZoneInfo::range(zone_name, color, 0, led_count)],
+        sequential_leds(led_count, 0),
+    );
+    (meta, MockDevice::new(led_count))
+}
+
+/// Dos sticks de RAM, AIO, GPU y tres ventiladores.
 pub fn demo_devices() -> Vec<(DeviceMeta, MockDevice)> {
-    let ram_0_color = ColorRgb::from_hex("#00E5FF").expect("hex válido");
-    let ram_1_color = ColorRgb::from_hex("#FF375F").expect("hex válido");
-
-    let ram_0 = DeviceMeta {
-        id: RAM_0_ID.to_owned(),
-        name: "DDR5 simulada 1".to_owned(),
-        backend: crate::hal::Backend::Mock,
-        bus: "mock".to_owned(),
-        zones: vec![ZoneMeta {
-            name: "Difusor".to_owned(),
-            default_color: ram_0_color,
-        }],
-    };
-
-    let ram_1 = DeviceMeta {
-        id: RAM_1_ID.to_owned(),
-        name: "DDR5 simulada 2".to_owned(),
-        backend: crate::hal::Backend::Mock,
-        bus: "mock".to_owned(),
-        zones: vec![ZoneMeta {
-            name: "Difusor".to_owned(),
-            default_color: ram_1_color,
-        }],
-    };
-
-    let hub_colors = [
-        "#FF3B30", "#FF9500", "#FFD60A", "#30D158", "#0A84FF", "#BF5AF2",
-    ];
-    let hub = DeviceMeta {
-        id: HUB_ID.to_owned(),
-        name: "Hub ARGB 6 canales (simulado)".to_owned(),
-        backend: crate::hal::Backend::Mock,
-        bus: "mock".to_owned(),
-        zones: hub_colors
-            .iter()
-            .enumerate()
-            .map(|(index, hex)| ZoneMeta {
-                name: format!("Canal {}", index + 1),
-                default_color: ColorRgb::from_hex(hex).expect("hex válido"),
-            })
-            .collect(),
-    };
-
     vec![
-        (ram_0, MockDevice::new(1)),
-        (ram_1, MockDevice::new(1)),
-        (hub, MockDevice::new(6)),
+        component(
+            RAM_A_ID,
+            "RAM Stick A",
+            DeviceType::Dram,
+            "Difusor",
+            "#00E5FF",
+            12,
+        ),
+        component(
+            RAM_B_ID,
+            "RAM Stick B",
+            DeviceType::Dram,
+            "Difusor",
+            "#FF375F",
+            12,
+        ),
+        component(
+            AIO_ID,
+            "AIO Block",
+            DeviceType::Cooler,
+            "Anillo",
+            "#BF5AF2",
+            16,
+        ),
+        component(GPU_ID, "GPU", DeviceType::Gpu, "Iluminación", "#0A84FF", 16),
+        component(
+            FRONT_FAN_1_ID,
+            "Front Fan 1",
+            DeviceType::Light,
+            "Anillo",
+            "#FF9500",
+            8,
+        ),
+        component(
+            FRONT_FAN_2_ID,
+            "Front Fan 2",
+            DeviceType::Light,
+            "Anillo",
+            "#30D158",
+            8,
+        ),
+        component(
+            REAR_FAN_ID,
+            "Rear Fan",
+            DeviceType::Light,
+            "Anillo",
+            "#FF3B30",
+            8,
+        ),
     ]
 }
 
@@ -94,10 +147,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn todos_los_colores_del_demo_son_validos() {
+    fn el_demo_tiene_los_siete_componentes() {
         let devices = demo_devices();
-        assert_eq!(devices.len(), 3);
-        assert_eq!(devices[2].0.zones.len(), 6);
+        assert_eq!(devices.len(), 7);
+        for (meta, _) in &devices {
+            assert_eq!(meta.zones.len(), 1);
+            assert!(meta.zones[0].count > 1);
+        }
     }
 
     #[test]

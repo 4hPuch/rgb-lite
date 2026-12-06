@@ -10,7 +10,9 @@
 
 use hidapi::{HidApi, HidDevice};
 
-use crate::hal::{Backend, ColorRgb, DeviceMeta, HalError, RgbDevice, ZoneMeta};
+use crate::hal::{
+    sequential_leds, Backend, ColorRgb, DeviceMeta, DeviceType, HalError, RgbDevice, ZoneInfo,
+};
 
 /// Informe de 64 bytes + byte de report id. Cambia según el descriptor HID.
 const REPORT_LEN: usize = 65;
@@ -80,8 +82,8 @@ impl HidFanHub {
     }
 }
 
-impl RgbDevice for HidFanHub {
-    fn set_zone(&mut self, zone: usize, color: ColorRgb) -> Result<(), HalError> {
+impl HidFanHub {
+    fn write_zone(&mut self, zone: usize, color: ColorRgb) -> Result<(), HalError> {
         if zone >= self.zone_count {
             return Err(HalError::InvalidZone(zone));
         }
@@ -106,6 +108,26 @@ impl RgbDevice for HidFanHub {
     }
 }
 
+impl RgbDevice for HidFanHub {
+    fn set_zone(&mut self, zone: usize, color: ColorRgb) -> Result<(), HalError> {
+        self.write_zone(zone, color)
+    }
+
+    fn set_leds(&mut self, leds: &[(usize, ColorRgb)]) -> Result<(), HalError> {
+        for (led, color) in leds {
+            self.write_zone(*led, *color)?;
+        }
+        Ok(())
+    }
+
+    fn set_all(&mut self, colors: &[ColorRgb]) -> Result<(), HalError> {
+        for (zone, color) in colors.iter().take(self.zone_count).enumerate() {
+            self.write_zone(zone, *color)?;
+        }
+        Ok(())
+    }
+}
+
 /// Construye metadatos a partir de un perfil de configuración.
 pub fn meta_from_profile(
     id: &str,
@@ -114,16 +136,20 @@ pub fn meta_from_profile(
     pid: u16,
     zones: impl Iterator<Item = (String, ColorRgb)>,
 ) -> DeviceMeta {
-    DeviceMeta {
-        id: id.to_owned(),
-        name: name.to_owned(),
-        backend: Backend::Hid,
-        bus: format!("hid:{vid:04X}:{pid:04X}"),
-        zones: zones
-            .map(|(zone_name, default_color)| ZoneMeta {
-                name: zone_name,
-                default_color,
-            })
-            .collect(),
-    }
+    let zones = zones
+        .enumerate()
+        .map(|(index, (zone_name, default_color))| {
+            ZoneInfo::single(zone_name, default_color, index)
+        })
+        .collect::<Vec<_>>();
+    DeviceMeta::new(
+        id,
+        name,
+        format!("USB {vid:04X}:{pid:04X}"),
+        DeviceType::Unknown,
+        Backend::Hid,
+        format!("hid:{vid:04X}:{pid:04X}"),
+        zones.clone(),
+        sequential_leds(zones.len(), 0),
+    )
 }

@@ -233,6 +233,8 @@ fn create_task(exe: &Path, mock: bool) -> Result<(), String> {
             .arg("ONLOGON")
             .arg("/RL")
             .arg("HIGHEST")
+            .arg("/DELAY")
+            .arg("0000:05")
             .arg("/TR")
             .arg(&task_command)
             .arg("/F"),

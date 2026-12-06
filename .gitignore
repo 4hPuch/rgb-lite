@@ -1,12 +1,50 @@
 ﻿# Rust
 /target/
 **/*.rs.bk
+*.pdb
+*.ilk
+*.exp
+*.profraw
+*.profdata
+/coverage/
+tarpaulin-report.*
+
+# Artefactos de compilación y distribución
+/dist/
+*.zip
+*.exe
+*.msi
+*.msix
+*.appx
 
 # Datos locales del ejecutable (portabilidad)
 config.json
 config.json.tmp
 config.json.broken
+profiles/
+aio/
 *.log
+*.log.1
+
+# Previews con contenido de terceros: no publicar
+/assets/aio-preview.png
+/assets/aio-gif-preview.png
+/assets/aio-overlay-preview.png
+/assets/aio-video-preview.png
 
 # Entorno
 .env
+.env.local
+!.env.example
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editores
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

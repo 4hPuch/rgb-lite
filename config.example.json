@@ -1,22 +1,20 @@
 {
-  "version": 1,
+  "version": 3,
   "min_write_interval_ms": 30,
   "startup": {
     "enabled": false,
     "method": "run"
   },
-  "openrgb": {
-    "enabled": true,
-    "auto_start": true,
-    "host": "127.0.0.1",
-    "port": 6742,
-    "exe_path": null
-  },
   "last_device": null,
+  "active_profile": null,
+  "pc": {
+    "slots": [],
+    "speed": 55
+  },
   "devices": [
     {
       "id": "hub-ejemplo",
-      "name": "Hub ARGB USB (ejemplo)",
+      "name": "Hub ARGB USB (ejemplo manual)",
       "enabled": true,
       "backend": {
         "kind": "hid",
@@ -25,17 +23,47 @@
         "report_id": 0
       },
       "zones": [
-        { "name": "Canal 1", "color": "#FF3B30", "brightness": 80, "mode": "static" },
-        { "name": "Canal 2", "color": "#FF9500", "brightness": 80, "mode": "static" },
-        { "name": "Canal 3", "color": "#FFD60A", "brightness": 80, "mode": "static" },
-        { "name": "Canal 4", "color": "#30D158", "brightness": 80, "mode": "static" },
-        { "name": "Canal 5", "color": "#0A84FF", "brightness": 80, "mode": "static" },
-        { "name": "Canal 6", "color": "#BF5AF2", "brightness": 80, "mode": "static" }
+        {
+          "name": "Canal 1",
+          "color": "#FF3B30",
+          "brightness": 80,
+          "mode": "static"
+        },
+        {
+          "name": "Canal 2",
+          "color": "#FF9500",
+          "brightness": 80,
+          "mode": "static"
+        },
+        {
+          "name": "Canal 3",
+          "color": "#FFD60A",
+          "brightness": 80,
+          "mode": "static"
+        },
+        {
+          "name": "Canal 4",
+          "color": "#30D158",
+          "brightness": 80,
+          "mode": "static"
+        },
+        {
+          "name": "Canal 5",
+          "color": "#0A84FF",
+          "brightness": 80,
+          "mode": "static"
+        },
+        {
+          "name": "Canal 6",
+          "color": "#BF5AF2",
+          "brightness": 80,
+          "mode": "static"
+        }
       ]
     },
     {
-      "id": "ram-ejemplo",
-      "name": "DDR5 SMBus (ejemplo)",
+      "id": "smbus-ejemplo",
+      "name": "Perfil SMBus manual (ejemplo)",
       "enabled": true,
       "backend": {
         "kind": "smbus",
@@ -43,8 +71,51 @@
         "address": 112
       },
       "zones": [
-        { "name": "Difusor", "color": "#00E5FF", "brightness": 100, "mode": "breathing" }
+        {
+          "name": "Difusor",
+          "color": "#00E5FF",
+          "brightness": 100,
+          "mode": "breathing"
+        }
       ]
     }
-  ]
+  ],
+  "automation": {
+    "enabled": false,
+    "scenes": [],
+    "fallback_scene": null,
+    "idle_scene": null,
+    "idle_after_secs": 300
+  },
+  "api": {
+    "enabled": false,
+    "port": 6743,
+    "token": null
+  },
+  "openrgb": {
+    "enabled": false,
+    "port": 6742
+  },
+  "effects": {
+    "audio_gain": 100,
+    "ambilight_saturation": 130
+  },
+  "aio_display": {
+    "brightness": 100,
+    "rotation": 0,
+    "fit": "fill",
+    "offset_x": 0,
+    "offset_y": 0,
+    "temperatures": {
+      "enabled": false,
+      "x": 10,
+      "y": 10,
+      "size": 16,
+      "rotation": 0,
+      "layout": "stacked",
+      "auto_refresh_secs": 2
+    },
+    "last_image": null
+  },
+  "restore_on_exit": false
 }

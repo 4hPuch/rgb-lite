@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="2000" height="2000" viewBox="0 0 2000 2000" role="img" aria-label="rgb-lite">
+  <defs>
+    <clipPath id="shape">
+      <rect x="201" y="201" width="1598" height="1598" rx="330"/>
+    </clipPath>
+    <filter id="halo" x="-25%" y="-25%" width="150%" height="150%">
+      <feGaussianBlur stdDeviation="55"/>
+    </filter>
+  </defs>
+
+  <rect x="201" y="201" width="1598" height="1598" rx="330" fill="#141517"/>
+
+  <g clip-path="url(#shape)" filter="url(#halo)" opacity="0.62">
+    <rect x="600" y="653" width="150" height="694" rx="75" fill="#FF372E"/>
+    <rect x="925" y="500" width="150" height="1000" rx="75" fill="#34C555"/>
+    <rect x="1250" y="729" width="150" height="542" rx="75" fill="#0079FE"/>
+  </g>
+
+  <g clip-path="url(#shape)">
+    <rect x="600" y="653" width="150" height="694" rx="75" fill="#FF372E"/>
+    <rect x="925" y="500" width="150" height="1000" rx="75" fill="#34C555"/>
+    <rect x="1250" y="729" width="150" height="542" rx="75" fill="#0079FE"/>
+  </g>
+</svg>

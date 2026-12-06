@@ -8,6 +8,8 @@ pub use schema::*;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::config::schema::CONFIG_VERSION;
+
 fn executable_dir() -> PathBuf {
     std::env::current_exe()
         .ok()
@@ -22,10 +24,24 @@ fn env_path(key: &str) -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Carpeta base de los datos portátiles (la del `.exe` o la del config
+/// personalizado).
+pub fn base_dir() -> PathBuf {
+    config_path()
+        .parent()
+        .map(Path::to_path_buf)
+        .unwrap_or_else(executable_dir)
+}
+
 /// `config.json` junto al `.exe`. `RGB_LITE_CONFIG` permite usar otra ruta en
 /// pruebas o en instalaciones de solo lectura.
 pub fn config_path() -> PathBuf {
     env_path("RGB_LITE_CONFIG").unwrap_or_else(|| executable_dir().join("config.json"))
+}
+
+/// Carpeta de perfiles. `RGB_LITE_PROFILES` permite separarla del ejecutable.
+pub fn profiles_dir() -> PathBuf {
+    env_path("RGB_LITE_PROFILES").unwrap_or_else(|| base_dir().join("profiles"))
 }
 
 pub fn log_path() -> PathBuf {
@@ -42,6 +58,7 @@ pub fn load(path: &Path) -> Result<Option<AppConfig>, String> {
     let text = text.trim_start_matches('\u{feff}');
     let mut config: AppConfig = serde_json::from_str(text)
         .map_err(|error| format!("JSON inválido en {}: {error}", path.display()))?;
+    config.needs_migration = config.version < CONFIG_VERSION;
     config.normalize();
     Ok(Some(config))
 }

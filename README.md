@@ -1,221 +1,334 @@
-﻿# rgb-lite
+﻿<p align="center">
+  <img src="assets/icon-256.png" width="128" alt="RGB-Lite">
+</p>
 
-Controlador RGB portátil para Windows en Rust: GUI nativa, bandeja del sistema y modo sin ventana para el inicio automático. Usa **OpenRGB** (si está instalado) para hablar con hardware real y mantiene backends HID/SMBus propios como plantillas. La configuración vive **junto al `.exe`**.
+<h1 align="center">RGB-Lite</h1>
 
-## Qué hace
+<p align="center">
+  Controlador RGB nativo para Windows con editor del LCD CP3/DS360,<br>
+  efectos por LED y temperaturas de CPU/GPU superpuestas.
+</p>
 
-- Detecta hardware real a través del servidor SDK de OpenRGB y lo muestra con sus zonas: placa, teclado, GPU, RAM, etc.
-- Si OpenRGB no está ejecutándose, puede arrancarlo solo en modo servidor minimizado.
-- Mezcla colores por zona, brillo y modos estático, apagado, respiración y arcoíris.
-- Controla dispositivos USB HID mediante `hidapi` y deja un backend SMBus/I2C modular preparado para PawnIO.
-- Trae tres dispositivos simulados para probar todo sin hardware: 2 módulos DDR5 y un hub ARGB de 6 canales.
-- Guarda perfiles, colores, brillo y preferencias en `config.json`, al lado del ejecutable. Nada de AppData ni registro para los datos de iluminación.
-- Abre la GUI, se queda en la bandeja o aplica el estado y sale con `--apply --apply-exit`.
-- Limita las escrituras por bus (30 ms por defecto) para que arrastrar un slider no inunde el HID, el I2C o el servidor OpenRGB.
-- Si falta OpenRGB, PawnIO o HIDAPI, avisa en la UI y en el log sin cerrar la aplicación.
+<p align="center">
+  <img alt="Rust" src="https://img.shields.io/badge/Rust-1.92%2B-000000?logo=rust&logoColor=white">
+  <img alt="Windows" src="https://img.shields.io/badge/Windows-10%20%2F%2011-0078D6?logo=windows&logoColor=white">
+  <img alt="License" src="https://img.shields.io/badge/license-MIT-green.svg">
+  <img alt="Version" src="https://img.shields.io/badge/version-0.15.15-blue.svg">
+  <a href="https://github.com/4hPuch">
+    <img alt="GitHub" src="https://img.shields.io/badge/GitHub-4hPuch-181717?logo=github&logoColor=white">
+  </a>
+  <a href="https://github.com/4hPuch/rgb-lite/actions/workflows/ci.yml">
+    <img alt="CI" src="https://github.com/4hPuch/rgb-lite/actions/workflows/ci.yml/badge.svg">
+  </a>
+</p>
 
-Probado en: **MSI MAG B650 Tomahawk WiFi**, **ASUS ROG STRIX RTX 4070 Ti** y **SteelSeries Apex Pro TKL Gen 3**. Las **G.Skill Trident Z5 RGB** aparecen cuando OpenRGB puede cargar PawnIO, es decir, ejecutando elevado.
+## Vista previa
 
-## Requisitos
+<p align="center">
+  <img src="assets/ui-preview.png" width="920" alt="Interfaz principal de RGB-Lite">
+</p>
 
-- Windows 10/11 x64.
-- Rust estable 1.92 o superior con el toolchain MSVC (`rustup default stable-x86_64-pc-windows-msvc`).
-- Visual Studio Build Tools con **Desarrollo para el escritorio con C++** y Windows SDK. Hacen falta para `hidapi` y para enlazar.
-- **Opcional pero recomendado:** OpenRGB instalado (`C:\Program Files\OpenRGB`). Sin él puedes usar `--mock` o definir perfiles HID/SMBus a mano.
+<p align="center">
+  <sub>Interfaz principal: lienzo del PC, inspector de color/efectos y panel de dispositivos.</sub>
+</p>
 
-## Compilar
+Para añadir una demo animada, guarda un GIF en `assets/demo.gif` y cambia la imagen anterior por:
 
-```powershell
-cargo build --release
+```markdown
+![Demo de RGB-Lite](assets/demo.gif)
 ```
 
-El resultado queda en `target\release\rgb-lite.exe` y ronda los pocos MB gracias a `lto`, `strip` y `opt-level = "s"`.
+## Qué es
 
-Copia ese `.exe` a la carpeta que quieras. En el primer arranque se crea `config.json` a su lado. Si ejecutas con `cargo run`, la configuración aparece en `target\debug\config.json` porque el "lado del ejecutable" es el directorio de compilación.
+RGB-Lite es una aplicación **portable para Windows** escrita en Rust. Habla directamente con el hardware mediante SMBus, HID, NVAPI y el protocolo serie de la CP3; **no necesita OpenRGB, su servidor ni su SDK**.
 
-## Uso
+Está pensada para un equipo concreto y para el LCD de la **PCCOOLER CPS DS360 Display**, pero la arquitectura separa claramente los protocolos de hardware, el motor de efectos y la interfaz.
 
-```text
-rgb-lite.exe                              # GUI y detección real
-rgb-lite.exe --mock                       # GUI con hardware simulado
-rgb-lite.exe --apply --apply-exit         # aplica config.json y sale
-rgb-lite.exe --apply --tray               # aplica y queda en la bandeja
-rgb-lite.exe --mock --apply --tray        # bandeja con dispositivos simulados
-rgb-lite.exe --register-startup run       # inicio automático por clave Run
-rgb-lite.exe --register-startup task      # inicio elevado por tarea programada
-rgb-lite.exe --unregister-startup
-```
+- Un único `.exe`; la configuración vive junto al ejecutable.
+- GUI nativa con `egui`, sin Qt ni runtime web.
+- Bandeja del sistema y modo `--tray` sin ventana.
+- Sin telemetría, sin base de datos y sin servicios en segundo plano.
+- Configuración atómica en `config.json` y perfiles portables en `profiles/`.
 
-| Bandera | Efecto |
-| --- | --- |
-| `--apply` | Carga `config.json`, detecta hardware y aplica. Sin `--tray` termina al acabar. |
-| `--apply-exit` | Fuerza la salida incluso si también se pasó `--tray`. |
-| `--tray` | Queda residente en la bandeja sin ventana. Implica aplicar. |
-| `--mock` | Sustituye el hardware real por los dispositivos simulados. |
-| `--register-startup run\|task` | Registra el inicio automático y sale, salvo que se combine con `--apply`/`--tray`. |
-| `--unregister-startup` | Quita clave Run y tarea programada. |
+## Características
 
-La GUI se cierra a la bandeja con la X. Para salir de verdad: menú de la bandeja, **Salir** (o `--apply-exit` en modo headless).
+### Iluminación
 
-En modo `--mock` se guardan los perfiles simulados en `config.json`; es intencionado para probar persistencia. Puedes borrarlos editando el archivo.
+- **RAM DDR5 RGB ENE** por SMBus (G.Skill Trident Z5, Geil y compatibles).
+- **GPU ASUS con ENE** por el I2C de NVIDIA (`0x67`).
+- **GPU MSI con ITE9** por NVAPI (`0x68`).
+- **Placa MSI Mystic Light** por HID.
+- **Placas ASUS Aura con ENE** por SMBus, condicionadas a SMBIOS ASUS.
+- **Teclado SteelSeries Apex Pro TKL Gen 3** por HID.
+- **Modos nativos ENE** (estático, respiración, arcoíris, ciclo, parpadeo) que siguen funcionando sin la app.
+- **Modelo por LED**: zonas, segmentos, mapas de matriz y edición LED a LED.
+- **Efectos por LED**: onda, degradado, cometa, persecución, arcoíris y respiración.
+- **Audio reactivo**, ecualizador, ambilight y ambilight de bordes.
+- **Capas por zona**: una segunda fuente mezclada con opacidad sobre el efecto base.
 
-## Hardware real con OpenRGB
+### Interfaz
 
-`rgb-lite` implementa el protocolo SDK de OpenRGB (TCP 6742, versión 5) y reutiliza su detección. Así aparecen de inmediato los dispositivos que OpenRGB ya soporta sin reimplementar cada fabricante.
+- Lienzo vectorial del PC en corte frontal con **14 zonas interactivas**.
+- 10 ventiladores animados a 60 FPS con interpolación de color.
+- Inspector compacto: color, presets, modo, brillo, velocidad, `Sync All` y guardado automático.
+- **Deshacer/rehacer** (`Ctrl+Z` / `Ctrl+Y`) y restauración del estado inicial.
+- Editor **Avanzado** por zona y LED.
+- **Perfiles** portables y **escenas** por aplicación, inactividad o atajo.
+- Atajos `Ctrl+1…9` y `Ctrl+Alt+1…9`.
+- **API JSON local** opcional y **puente OpenRGB** compatible con el SDK.
+- Diagnóstico integrado con `--doctor` y `--probe`.
+- Inicio automático por tarea programada elevada o clave `Run`.
 
-- Al abrir la GUI, si el servidor no está activo, se lanza `OpenRGB.exe --server --startminimized --noautoconnect`.
-- Se espera a que el número de dispositivos se estabilice y se enumeran zonas y LEDs.
-- Cada cambio de color envía `SetCustomMode` y `UpdateLEDs` al controlador correspondiente.
-- Los dispositivos nuevos se añaden a `config.json` al pulsar **Guardar y aplicar**.
-- Si una zona está apagada, se le asigna una paleta suave de reserva para que puedas ver el cambio.
+### Pantalla AIO CP3/DS360
 
-Puedes desactivar esta integración en `config.json`:
+- Detección automática del LCD **240×320** por USB CDC (`1D6B:0112`).
+- Imagen, vídeo MP4 y GIF animado.
+- Formatos de imagen: PNG, JPEG, BMP, GIF, WebP, TIFF, ICO, HDR, EXR, TGA, DDS, QOI y PNM.
+- Vídeos optimizados a 240×320/30 fps con Media Foundation.
+- GIF animados convertidos a MP4.
+- Vista previa animada, encuadre con arrastre y botón **Centrar**.
+- Ajuste **Ajustar / Rellenar / Estirar**, rotación y brillo.
+- **Temperaturas CPU/GPU** superpuestas, con posición, rotación, tamaño y disposición vertical/horizontal.
+- Actualización automática de la imagen cada 1/2/5/10/30 s mientras el proceso está en la bandeja.
+- Recuperación del puerto COM3 por software con **Reiniciar pantalla**.
 
-```json
-"openrgb": {
-  "enabled": false,
-  "auto_start": false,
-  "host": "127.0.0.1",
-  "port": 6742,
-  "exe_path": null
-}
-```
+## Hardware probado
 
-Notas:
-
-- **RAM y GPU por SMBus:** necesitan que OpenRGB pueda cargar PawnIO. La forma estable es ejecutar `rgb-lite` como administrador o crear la **tarea programada elevada**; esa tarea arranca también OpenRGB con privilegios y sin UAC.
-- Si ya hay un OpenRGB abierto **sin elevación**, rgb-lite se conecta a ese servidor y no verá la RAM. Ciérralo desde su bandeja y vuelve a abrir rgb-lite como administrador (OpenRGB se iniciará de nuevo con permisos).
-- OpenRGB se queda ejecutándose en segundo plano después de que rgb-lite salga. Es su servidor; ciérralo desde su bandeja si no lo quieres.
-- No uses a la vez MSI Center, SteelSeries GG u otro software que también controle las luces del mismo dispositivo. Pueden pelearse por el control.
-- Si OpenRGB está abierto pero sin servidor SDK, rgb-lite no puede usarlo. Activa el servidor en OpenRGB o ciérralo y deja que rgb-lite lo arranque.
-
-### Si no quieres usar OpenRGB
-
-Los backends nativos siguen disponibles:
-
-- **USB HID** (`hal/usb_hid.rs`): enumeración y escritura con un paquete de plantilla `[report_id, cmd, zona, r, g, b, ...]`. Ajusta `REPORT_LEN` y `CMD_SET_ZONE` al descriptor de tu controladora.
-- **SMBus/I2C** (`hal/smbus.rs` y `drivers/ram_i2c.rs`): trait `SmbusTransport`, detección de PawnIO y driver RAM de plantilla. El adaptador PawnIO devuelve un error accionable hasta que conectes el módulo SMBus concreto; **no se usa WinRing0**.
-- Sin perfiles HID/SMBus ni OpenRGB, la app no inventa hardware: muestra el estado vacío y sugiere `--mock`.
-
-## Arranque automático
-
-La ventana **Inicio automático** ofrece dos métodos:
-
-1. **Clave Run** (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`): no pide administrador. Suficiente para HID, OpenRGB ya elevado y mock.
-2. **Tarea programada** con `schtasks /Create /SC ONLOGON /RL HIGHEST`: se crea una vez como administrador y luego arranca elevada sin UAC en cada inicio de sesión. Es la opción recomendada si quieres RAM/GPU vía SMBus, porque el OpenRGB que arranca hereda la elevación.
-
-Al activar un método se retira el otro para no lanzar dos instancias. El comando registrado es:
-
-```text
-"C:\ruta\rgb-lite.exe" --apply --tray
-```
-
-La tarea usa `schtasks.exe` en vez de COM: crea el mismo objeto de Windows con mucho menos código y sin depender de interfaces COM que cambian entre versiones. El resultado y los errores se muestran en la UI y en `rgb-lite.log`.
-
-## Configuración
-
-Todo vive en `config.json`:
-
-```json
-{
-  "version": 1,
-  "min_write_interval_ms": 30,
-  "startup": { "enabled": false, "method": "run" },
-  "openrgb": {
-    "enabled": true,
-    "auto_start": true,
-    "host": "127.0.0.1",
-    "port": 6742,
-    "exe_path": null
-  },
-  "last_device": null,
-  "devices": [
-    {
-      "id": "mock-hub-0",
-      "name": "Hub ARGB 6 canales (simulado)",
-      "enabled": true,
-      "backend": { "kind": "mock" },
-      "zones": [
-        { "name": "Canal 1", "color": "#FF3B30", "brightness": 80, "mode": "static" }
-      ]
-    }
-  ]
-}
-```
-
-- `color`: `#RRGGBB`.
-- `brightness`: 0 a 100.
-- `mode`: `static`, `off`, `breathing` o `rainbow`.
-- `min_write_interval_ms`: 5 a 500. Súbelo si un bus pierde paquetes.
-- `backend`: `mock`, `hid` (`vid`, `pid`, `report_id`), `smbus` (`bus`, `address`) u `openrgb` (se redescubre en cada arranque).
-- `openrgb.exe_path`: ruta explícita si OpenRGB no está en las ubicaciones habituales.
-
-Hay un archivo de ejemplo con un hub HID, una RAM SMBus y la sección OpenRGB en `config.example.json`. No se carga automáticamente: renómbralo a `config.json` o copia los perfiles.
-
-El guardado es atómico (`config.json.tmp` + reemplazo). Si el JSON está roto, se conserva una copia en `config.json.broken` y la app arranca con valores por defecto en lugar de perder el archivo.
+| Componente | Modelo / protocolo | Estado |
+| --- | --- | --- |
+| Placa | MSI MAG B650 Tomahawk WiFi · Mystic Light HID | Probado |
+| GPU | ASUS ROG STRIX RTX 4070 Ti · ENE por NVAPI I2C | Probado |
+| RAM | 2× G.Skill Trident Z5 RGB · ENE SMBus | Probado |
+| Teclado | SteelSeries Apex Pro TKL Gen 3 · HID | Probado |
+| LCD | PCCOOLER CPS DS360 Display BK · CP3 | Probado |
+| CPU temp | AMD Zen · PawnIO `AMDFamily17.bin` | Probado |
 
 ## Arquitectura
 
 ```text
 src/
-├── main.rs              # CLI, logging, ruta headless/GUI
-├── cli.rs               # clap
-├── controller.rs        # estado compartido, perfiles y guardado
+├── main.rs              CLI, logging, elevación, rutas GUI/headless
+├── cli.rs               Argumentos con clap
+├── elevate.rs           Relanzado con UAC
+├── instance.rs          Instancia única
+├── profiles.rs          Perfiles portables
+├── automation.rs        Escenas por aplicación e inactividad
+├── api.rs               API JSON local
+├── diagnostics.rs       --doctor
+├── sensors.rs           Temperaturas CPU/GPU
+├── aio_display.rs       Protocolo CP3, imagen/vídeo/GIF y envío
+├── aio_overlay.rs       Texto de temperaturas sobre el lienzo
+├── controller.rs        Estado compartido y guardado
 ├── config/
-│   ├── schema.rs        # serde de config.json
-│   └── startup.rs       # Run key y tarea programada
+│   ├── schema.rs        Configuración serde
+│   └── startup.rs       Run key y tarea programada
 ├── hal/
-│   ├── mod.rs           # RgbDevice, ColorRgb, ZoneState, errores
-│   ├── bus_manager.rs   # mutex por bus + rate limit
-│   ├── usb_hid.rs       # hidapi
-│   ├── smbus.rs         # trait SMBus + PawnIO scaffold
-│   ├── openrgb.rs       # cliente SDK, parser y dispositivo OpenRGB
-│   └── mock_device.rs   # DDR5 x2 + hub ARGB
-├── drivers/
-│   ├── mod.rs           # descubrimiento y escritura
-│   ├── ram_i2c.rs       # plantilla de protocolo RAM
-│   └── hid_fan_hub.rs   # plantilla de hub HID
+│   ├── ene.rs           RAM DDR5 ENE y GPU ASUS ENE
+│   ├── ite9.rs          GPU MSI ITE9
+│   ├── msi_hid.rs       MSI Mystic Light
+│   ├── steelseries_hid.rs
+│   ├── nvapi.rs         I2C NVIDIA y temperatura GPU
+│   ├── pawnio.rs        SMBus y temperatura CPU AMD
+│   ├── dmi.rs           SMBIOS
+│   ├── bus_manager.rs   Mutex por bus y rate limit
+│   ├── device_guard.rs  Candado exclusivo
+│   └── mock_device.rs   Hardware simulado
+├── drivers/             Descubrimiento y frames por dispositivo
 ├── engine/
-│   ├── mod.rs           # color efectivo (estático/respiración/arcoíris)
-│   └── animator.rs      # hilo de 25 fps que se duerme si no hay efectos
+│   ├── mod.rs           Color efectivo
+│   └── animator.rs      Reloj de 60 Hz y scheduler
 └── ui/
-    ├── tray.rs          # icono, menú y bucle Win32 headless
-    └── window.rs        # editor egui
+    ├── pc_canvas.rs     Lienzo vectorial
+    ├── tray.rs          Bandeja y modo headless
+    └── window.rs        Inspector, escenas, AIO y ajustes
 ```
 
-Concurrencia y seguridad:
+Flujo principal:
 
-- Cada dispositivo está detrás de `Arc<parking_lot::Mutex<Box<dyn RgbDevice>>>`.
-- Cada bus tiene su propio mutex y su intervalo mínimo; dos buses no se bloquean entre sí.
-- Todas las escrituras pasan por el hilo del animador, así la UI nunca se queda esperando a un HID lento.
-- Estático y apagado no generan tráfico periódico: el hilo se despierta solo con cambios. Respiración y arcoíris usan ~25 fps con el límite del bus.
-- Los errores de escritura se registran una vez por dispositivo/zona y se reintentan sin inundar el log.
-- La conexión OpenRGB se reintenta una vez por escritura si se cae el socket.
+1. `controller::Core` detecta hardware y mantiene el estado.
+2. `engine::Animator` calcula un frame de LEDs por dispositivo.
+3. `hal::bus_manager` serializa y limita las escrituras por bus.
+4. `ui` solo lee el estado y envía comandos; nunca bloquea esperando un bus.
+5. La AIO se gestiona aparte: se prepara el medio, se compone la superposición y se envía por COM.
 
-## Pruebas
+## Requisitos
+
+- **Windows 10/11 x64**.
+- **Rust 1.92+** con toolchain MSVC:
+  ```powershell
+  rustup default stable-x86_64-pc-windows-msvc
+  ```
+- **Visual Studio Build Tools** con *Desarrollo para el escritorio con C++* y Windows SDK.
+- **PawnIO** instalado para RAM DDR5 y temperatura de CPU AMD:
+  <https://pawnio.eu>
+- Driver **NVIDIA** estándar para GPU e I2C NVAPI.
+- Para el LCD, la CP3/DS360 conectada por USB.
+
+### Permisos
+
+- La GUI solicita **UAC** automáticamente para acceder a PawnIO/SMBus.
+- Si cancelas el UAC, GPU, placa y teclado siguen funcionando; la RAM y la temperatura de CPU aparecen como no disponibles.
+- `--apply` / `--tray` no piden UAC: para el inicio automático se usa una **tarea programada elevada**.
+
+## Instalación y uso
+
+### Desde el código
 
 ```powershell
+git clone https://github.com/4hPuch/rgb-lite.git
+cd rgb-lite
+cargo build --release
+.\target\release\rgb-lite.exe
+```
+
+### ZIP portable
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\package.ps1
+# dist\rgb-lite-<versión>-portable.zip
+```
+
+Descomprime el ZIP en una carpeta escribible, preferiblemente fuera de `Program Files`. En el primer arranque se crea `config.json` junto al `.exe`.
+
+### Primeras pruebas
+
+```powershell
+# UI con 7 componentes simulados, sin hardware
+.\rgb-lite.exe --mock
+
+# Diagnóstico del entorno
+.\rgb-lite.exe --doctor
+
+# Aplicar configuración y salir
+.\rgb-lite.exe --apply --apply-exit
+
+# Aplicar y quedar en la bandeja
+.\rgb-lite.exe --apply --tray
+```
+
+### Variables de entorno opcionales
+
+No hace falta un archivo `.env`; la app no lo carga automáticamente. Puedes definir:
+
+```powershell
+$env:RGB_LITE_CONFIG  = "C:\RGB-Lite-test\config.json"
+$env:RGB_LITE_PROFILES = "C:\RGB-Lite-test\profiles"
+$env:RGB_LITE_LOG     = "C:\RGB-Lite-test\rgb-lite.log"
+$env:RUST_LOG         = "debug"
+```
+
+Hay una plantilla comentada en `.env.example`.
+
+## Uso de la CLI
+
+| Bandera | Efecto |
+| --- | --- |
+| `--mock` | Sustituye el hardware por 7 componentes simulados. |
+| `--no-elevate` | No solicita UAC; la RAM no estará disponible. |
+| `--doctor` | Diagnóstico de configuración, permisos, PawnIO, NVAPI, HID y conflictos. |
+| `--probe` | Escribe y relee un color en cada zona (RAM/GPU). |
+| `--list-devices` | Lista dispositivos, zonas y LEDs. |
+| `--device <ID\|N>` | Selecciona un dispositivo. |
+| `--zone <N>` | Selecciona una zona. |
+| `--color <HEX[,HEX]>` | Aplica uno o varios colores. |
+| `--brightness <0-100>` | Aplica brillo. |
+| `--mode <modo>` | `static`, `off`, `breathing`, `rainbow`, `wave`, `gradient`, `comet` o `chase`. |
+| `--hardware-mode <NOMBRE\|N>` | Activa un modo nativo ENE. |
+| `--software-mode` | Vuelve al control por software. |
+| `--all` | Aplica a todos los dispositivos activos. |
+| `--save` | Guarda los cambios en `config.json`. |
+| `--list-profiles` / `--save-profile` / `--profile` / `--delete-profile` | Gestión de perfiles. |
+| `--register-startup run\|task` | Registra el inicio automático. |
+| `--unregister-startup` | Quita el inicio automático. |
+
+La X cierra la ventana a la bandeja. Para salir del todo: menú de la bandeja → **Salir**.
+
+## Pantalla AIO y temperaturas
+
+La CP3 aparece como **CP3 USB Device** (`1D6B:0112`) en un puerto COM. RGB-Lite la detecta y añade el badge **LCD 240×320**.
+
+- **Imágenes**: se identifican por contenido, no solo por extensión; las fotos se envían como JPEG.
+- **Vídeos**: se optimizan en segundo plano a 240×320/30 fps y H.264 con Media Foundation.
+- **GIF**: los estáticos se envían como imagen; los animados se convierten a MP4.
+- **Vista previa**: reproduce una secuencia corta para comprobar el encuadre.
+- **Encuadre**: arrastra sobre la vista previa; **Centrar** vuelve al centro.
+- **Temperaturas**: CPU AMD por PawnIO y GPU NVIDIA por NVAPI. Se pueden mover, rotar, cambiar de tamaño y poner en vertical u horizontal.
+- **Actualización automática**: solo para imágenes fijas, cada 1/2/5/10/30 s. En vídeo/GIF las temperaturas quedan grabadas al enviar; reenviar reiniciaría la reproducción.
+
+Si el COM3 se bloquea, usa **Reiniciar pantalla**; no hace falta desenchufar el AIO. Cierra CPS Display/CP3 mientras uses RGB-Lite para que no compitan por el puerto.
+
+## Configuración
+
+La configuración vive en `config.json`, junto al `.exe`:
+
+- `config.json.tmp` y `config.json.broken` se usan para escritura atómica y recuperación.
+- `profiles/` guarda perfiles portables.
+- `aio/source.*` guarda el último medio enviado al LCD.
+- `rgb-lite.log` rota a `rgb-lite.log.1` al superar 2 MB.
+
+Plantilla completa: [`config.example.json`](config.example.json).
+
+No hay secretos en el repositorio; `config.json`, perfiles, logs y medios personales están ignorados por Git.
+
+## Pruebas y CI
+
+```powershell
+cargo fmt -- --check
+cargo check --all-targets
 cargo test
+cargo build --release
 ```
 
-17 pruebas cubren serialización, colores, throttle por bus, dispositivos mock, protocolos de plantilla, efectos y lectura de strings del SDK. Para una prueba manual segura:
+- **62 tests** + 1 prueba manual de audio.
+- CI de GitHub Actions en Windows: formato, comprobación, tests, release y artefacto.
+- Guía de pruebas para terceros: [`TESTING.md`](TESTING.md).
 
-```powershell
-cargo run -- --mock
-```
+## Roadmap
 
-Para la prueba real, cierra OpenRGB y ejecuta `cargo run --`; rgb-lite lo arrancará y mostrará tus dispositivos.
+- [x] Protocolos nativos ENE, ITE9, MSI Mystic Light y SteelSeries.
+- [x] Lienzo, zonas, LEDs, efectos, capas, perfiles y escenas.
+- [x] API local y puente OpenRGB.
+- [x] Editor de la AIO CP3 con imagen, vídeo, GIF y temperaturas.
+- [x] Actualización automática de temperaturas en imágenes.
+- [ ] **Temperaturas vivas sobre vídeo** mediante el canal OSD del CP3.
+- [ ] Backend opcional de OpenRGB para dispositivos no soportados.
+- [ ] Más familias de hardware (Corsair, Razer, Gigabyte, Logitech…).
+- [ ] Firma de código y release firmada.
+- [ ] Instalador MSI/MSIX además del ZIP portable.
+- [ ] Capturas/demo animada propias para la documentación.
 
-## Logs
+## Contribuir
 
-`rgb-lite.log` se escribe junto al ejecutable. En release no hay consola (`windows_subsystem = "windows"`), así que el log es la fuente de diagnóstico. `RUST_LOG=debug` aumenta el detalle; `RGB_LITE_CONFIG` y `RGB_LITE_LOG` permiten usar otras rutas. El log incluye la versión de protocolo OpenRGB negociada y los dispositivos detectados.
+1. Haz un fork y crea una rama:
+   ```powershell
+   git checkout -b feat/mi-mejora
+   ```
+2. Mantén el estilo y ejecuta:
+   ```powershell
+   cargo fmt
+   cargo check --all-targets
+   cargo test
+   ```
+3. Usa **Conventional Commits**:
+   - `feat: ...`
+   - `fix: ...`
+   - `docs: ...`
+   - `refactor: ...`
+   - `test: ...`
+   - `chore: ...`
+4. Abre un Pull Request describiendo hardware, sistema y pasos para reproducir.
 
-## Límites conocidos
+Para cambios de protocolos de hardware, incluye modelo exacto, VID/PID, log y evidencia de que el dispositivo lo acepta. No se aceptan protocolos sin validar.
 
-- OpenRGB es la vía práctica para hardware real; sin él, los drivers nativos son plantillas que hay que adaptar.
-- El transporte PawnIO nativo está detectado pero no ejecuta módulos: es un scaffold seguro. Para SMBus se usa el que ya trae OpenRGB.
-- RAM y GPU pueden requerir ejecutar como administrador o la tarea elevada. Sin elevación, OpenRGB puede mostrar solo los dispositivos HID.
-- Los efectos animados necesitan que el proceso siga vivo (`--tray` o GUI). `--apply --apply-exit` aplica un único fotograma.
-- OpenRGB se queda en segundo plano tras aplicar; ocupa su propia memoria fuera del proceso de rgb-lite.
-- No hay instancia única: evita lanzar la GUI y el modo bandeja a la vez.
-- La configuración se guarda junto al `.exe`; si instalas en `Program Files`, ese directorio no será escribible y verás el error en la UI/log.
+## Contacto
+
+- GitHub: [@4hPuch](https://github.com/4hPuch)
+- Issues: [4hPuch/rgb-lite/issues](https://github.com/4hPuch/rgb-lite/issues)
+
+## Licencia
+
+Distribuido bajo licencia **MIT**. Consulta [`LICENSE`](LICENSE).
+
+PawnIO (`PawnIOLib.dll`, `SmbusPIIX4.bin`, `AMDFamily17.bin`) es software independiente bajo **LGPL-2.1**; consulta [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md) y `assets/pawnio/COPYING.LGPL-2.1`.
+
+RGB-Lite no está afiliado a PCCOOLER, MSI, ASUS, NVIDIA, SteelSeries ni OpenRGB. Las marcas pertenecen a sus respectivos propietarios.

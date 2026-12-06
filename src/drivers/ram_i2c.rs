@@ -46,6 +46,20 @@ impl RgbDevice for RamI2cDevice {
         self.transport
             .write_block(self.address, CMD_DIRECT, &payload)
     }
+
+    fn set_leds(&mut self, leds: &[(usize, ColorRgb)]) -> Result<(), HalError> {
+        for (led, color) in leds {
+            self.set_zone(*led, *color)?;
+        }
+        Ok(())
+    }
+
+    fn set_all(&mut self, colors: &[ColorRgb]) -> Result<(), HalError> {
+        for (zone, color) in colors.iter().take(self.zone_count).enumerate() {
+            self.set_zone(zone, *color)?;
+        }
+        Ok(())
+    }
 }
 
 #[cfg(test)]
@@ -58,17 +72,44 @@ mod tests {
     }
 
     impl SmbusTransport for RecordingSmbus {
-        fn write_byte(&mut self, _address: u8, _command: u8, _value: u8) -> Result<(), HalError> {
+        fn read_byte(&mut self, _address: u8) -> Result<u8, HalError> {
             Err(HalError::Unsupported("no usado".to_owned()))
         }
 
-        fn write_block(&mut self, address: u8, command: u8, data: &[u8]) -> Result<(), HalError> {
+        fn read_byte_data(&mut self, _address: u8, _command: u8) -> Result<u8, HalError> {
+            Err(HalError::Unsupported("no usado".to_owned()))
+        }
+
+        fn write_byte(&mut self, _address: u8, _value: u8) -> Result<(), HalError> {
+            Err(HalError::Unsupported("no usado".to_owned()))
+        }
+
+        fn write_byte_data(
+            &mut self,
+            _address: u8,
+            _command: u8,
+            _value: u8,
+        ) -> Result<(), HalError> {
+            Err(HalError::Unsupported("no usado".to_owned()))
+        }
+
+        fn write_word_data(
+            &mut self,
+            _address: u8,
+            _command: u8,
+            _value: u16,
+        ) -> Result<(), HalError> {
+            Err(HalError::Unsupported("no usado".to_owned()))
+        }
+
+        fn write_block_data(
+            &mut self,
+            address: u8,
+            command: u8,
+            data: &[u8],
+        ) -> Result<(), HalError> {
             self.writes.push((address, command, data.to_vec()));
             Ok(())
-        }
-
-        fn read_byte(&mut self, _address: u8, _command: u8) -> Result<u8, HalError> {
-            Err(HalError::Unsupported("no usado".to_owned()))
         }
     }
 
